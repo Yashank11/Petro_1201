@@ -88,6 +88,9 @@ REGIONS = [
 ]
 
 
+VIIRS_SOURCES = ("VIIRS_NOAA20_NRT", "VIIRS_SNPP_NRT", "VIIRS_NOAA21_NRT")
+
+
 async def _fetch_region(
     client: httpx.AsyncClient,
     key: str,
@@ -107,35 +110,41 @@ async def _fetch_region(
         resp = await client.get(url)
         if resp.status_code == 200 and resp.text.strip():
             df = pd.read_csv(StringIO(resp.text))
-            df["basin"] = basin
-            df["country"] = country
-            return df
+            if not df.empty:
+                df["basin"] = basin
+                df["country"] = country
+                return df
     except Exception as e:
-        print(f"[FIRMS] Error fetching {basin}: {e}")
+        print(f"[FIRMS] Error fetching {basin} ({source}): {e}")
     return None
 
 
 async def fetch_viirs_data(days: int = 7) -> pd.DataFrame:
     """
-    Fetch VIIRS SNPP NRT thermal anomalies for all major flaring regions worldwide.
+    Fetch VIIRS NRT thermal anomalies for all major flaring regions worldwide.
+    Tries NOAA-20 first and falls back across SNPP / NOAA-21 if a feed is empty.
     days: 1–5 (FIRMS NRT limit is 5 days for the Area API).
     All regions are fetched concurrently to minimize total latency.
     """
     days = min(days, 5)
-    source = "VIIRS_SNPP_NRT"
+    all_frames: list[pd.DataFrame] = []
 
     limits = httpx.Limits(max_connections=50, max_keepalive_connections=25)
     async with httpx.AsyncClient(timeout=45.0, limits=limits) as client:
-        tasks = [
-            _fetch_region(client, FIRMS_KEY, source, days, w, s, e, n, b, c)
-            for w, s, e, n, b, c in REGIONS
-        ]
-        results = await asyncio.gather(*tasks)
-
-    all_frames = [r for r in results if r is not None]
+        for source in VIIRS_SOURCES:
+            tasks = [
+                _fetch_region(client, FIRMS_KEY, source, days, w, s, e, n, b, c)
+                for w, s, e, n, b, c in REGIONS
+            ]
+            results = await asyncio.gather(*tasks)
+            all_frames = [r for r in results if r is not None]
+            if all_frames:
+                print(f"[FIRMS] Loaded {sum(len(f) for f in all_frames)} rows from {source}.")
+                break
+            print(f"[FIRMS] {source} returned 0 rows — trying next feed.")
 
     if not all_frames:
-        print("[FIRMS] No data returned — using synthetic fallback.")
+        print("[FIRMS] No data returned from any VIIRS feed — using synthetic fallback.")
         return _synthetic_fallback()
 
     combined = pd.concat(all_frames, ignore_index=True)
