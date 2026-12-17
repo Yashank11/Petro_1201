@@ -33,7 +33,7 @@ function calcTrend(dataArray) {
   return { pct, series: dataArray }
 }
 
-export default function KPICards({ summary, loading, trends = [], alerts = [], flares }) {
+export default function KPICards({ summary, loading, trends = [], alerts = [], flares, windowDays = 1 }) {
   const data = useMemo(() => {
     const flareTrend = calcTrend(trends.map(t => t.flares || 0))
     const co2Trend   = calcTrend(trends.map(t => t.co2_kt || 0))
@@ -42,15 +42,16 @@ export default function KPICards({ summary, loading, trends = [], alerts = [], f
 
     const criticalAlerts = alerts.filter(a => a.severity === 'critical').length
 
-    // Gas formatting
-    const gasDaily = summary?.total_gas_value_usd || 0
+    // total_gas_value_usd is summed over every day in the window, so average
+    // it per observed day before annualising (was: window total × 365).
+    const gasDaily = (summary?.total_gas_value_usd || 0) / Math.max(1, windowDays)
     const gasAnnual = gasDaily * 365
     const gasAnnualStr = gasAnnual >= 1_000_000 
       ? `$${(gasAnnual / 1_000_000).toFixed(1)}M` 
       : `$${(gasAnnual / 1_000).toFixed(1)}K`
     const gasDailyStr = gasDaily >= 1_000
       ? `$${Math.round(gasDaily / 1000)}K`
-      : `$${gasDaily}`
+      : `$${Math.round(gasDaily)}`
 
     // Intensity calculation
     const currentIntensity = summary?.active_sites ? ((summary.total_co2_kt * 1000) / summary.active_sites) : 0
@@ -60,7 +61,7 @@ export default function KPICards({ summary, loading, trends = [], alerts = [], f
       criticalAlerts, gasDailyStr, gasAnnualStr,
       currentIntensity
     }
-  }, [trends, summary, alerts, flares])
+  }, [trends, summary, alerts, flares, windowDays])
 
   if (loading || !summary) return (
     <div style={{ padding: 20, color: 'var(--text-muted)' }}>Loading intelligence...</div>

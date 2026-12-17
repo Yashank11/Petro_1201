@@ -2,18 +2,28 @@
 Attributes each flare cluster to a basin and — preferentially — to a known well
 from our Excel database using exact Haversine spatial matching.
 
+Country comes first: `country` must already be the physical country of the
+detection (see processing/geolocate.py). Attribution never moves a flare
+into another country.
+
 Priority:
-  1. Exact well match within 5 km   → use real company / well name / landmark
-                                      → confidence = 0.95
-  2. Basin bounding-box match       → use weighted random from known operators
-                                      → confidence = top operator's weight
-  3. Fallback                       → "Unknown", confidence = 0.10
+  1. Field match within 15 km       → real company / field name
+       · on land: nearest field in the *same* country; a field across the
+         border is accepted only within 3 km (shared / straddling fields)
+       · offshore: nearest field of any country — the field's licensing
+         country is more reliable than the nearest coastline
+  2. Basin operator list            → weighted pick, restricted to operators
+                                      in the detection's own country
+  3. Fallback                       → "Unknown (<basin>)", confidence = 0.10
 """
 import json
 import pandas as pd
 import numpy as np
 
-from data.wells_database import find_nearest_well
+from data.wells_database import find_wells_near
+from processing.geolocate import canonical, display_country, METHOD_COAST
+
+CROSS_BORDER_KM = 3.0
 
 # Basin → list of known operators (weighted by relative production share)
 BASIN_OPERATORS = {
@@ -66,13 +76,12 @@ BASIN_OPERATORS = {
 
 def attribute_to_basin(df: pd.DataFrame) -> pd.DataFrame:
     """
-    For each flare row:
-      1. Try exact spatial match to known Excel well within 5 km
-         → Sets company, well_name, landmark, matched_well=True
-         → attr_confidence=0.95, attr_alternatives=[]
-      2. Fall back to basin-based weighted random operator
-         → Sets company, matched_well=False
-         → attr_confidence=top_weight, attr_alternatives=[top 2 others]
+    For each flare row (country already set from its coordinates):
+      1. Border-aware field match within 15 km
+         → company, well_name, landmark, matched_well=True, confidence 0.80–0.95
+      2. Weighted operator from the basin list, same-country operators only
+         → company, matched_well=False, confidence = operator share
+      3. Otherwise "Unknown (<basin>)" at confidence 0.10
     """
     if df.empty:
         return df
@@ -96,29 +105,43 @@ def attribute_to_basin(df: pd.DataFrame) -> pd.DataFrame:
         lon = float(row.get("longitude", 0))
         viirs_type = int(row.get("type", 2))
 
-        # ── Attempt exact field match within 15 km ────────────────────────
-        well = find_nearest_well(lat, lon, radius_km=15.0)
+        country  = str(row.get("country", "Unknown"))
+        offshore = row.get("geo_method") == METHOD_COAST
+
+        # ── Field match within 15 km, respecting borders ─────────────────
+        near = find_wells_near(lat, lon, radius_km=15.0)
+        well = None
+        if near:
+            if offshore:
+                well = near[0]
+            else:
+                same = [w for w in near if canonical(w.get("country")) == canonical(country)]
+                if same:
+                    well = same[0]
+                elif near[0]["dist_km"] <= CROSS_BORDER_KM:
+                    well = near[0]
         if well:
             companies.append(well["company"])
             well_names.append(well["name"])
             landmarks.append(well.get("landmark", ""))
-            countries_out.append(well["country"])
+            # On land the border decides; offshore the field's licensing country does
+            countries_out.append(display_country(well["country"]) if offshore else country)
             matched.append(True)
             # Confidence scales slightly with proximity: 0.95 within 5km, down to 0.80 at 15km
             conf = max(0.80, round(0.95 - (well.get("dist_km", 0) / 15.0) * 0.15, 2))
             confidences.append(conf)
             alternatives.append(json.dumps([]))
-            is_offshores.append(bool(well.get("is_offshore", viirs_type == 3)))
+            is_offshores.append(bool(well.get("is_offshore", viirs_type == 3)) or offshore)
             commodities.append(well.get("commodity", "mixed"))
             productions.append(well.get("production_kboed"))
             continue
 
         # ── Basin-based fallback ──────────────────────────────────────────
         basin = row.get("basin", "Unknown")
-        ops   = BASIN_OPERATORS.get(basin)
+        # Only operators that actually work in this detection's country
+        ops   = [o for o in BASIN_OPERATORS.get(basin, []) if canonical(o[1]) == canonical(country)]
         if ops:
             names    = [o[0] for o in ops]
-            ctry_map = [o[1] for o in ops]   # per-operator country
             weights  = [o[2] for o in ops]
             total    = sum(weights)
             norm_w   = [w / total for w in weights]
@@ -127,7 +150,7 @@ def attribute_to_basin(df: pd.DataFrame) -> pd.DataFrame:
             chosen_idx = int(rng.choice(len(names), p=norm_w))
             chosen     = names[chosen_idx]
             confidence = round(norm_w[chosen_idx], 3)
-            chosen_country = ctry_map[chosen_idx]
+            chosen_country = country
 
             # Top-2 alternatives (excluding chosen)
             ranked = sorted(
@@ -139,7 +162,7 @@ def attribute_to_basin(df: pd.DataFrame) -> pd.DataFrame:
             chosen         = f"Unknown ({basin})"
             confidence     = 0.10
             alts           = []
-            chosen_country = str(row.get("country", "Unknown"))
+            chosen_country = country
 
         companies.append(chosen)
         well_names.append("")
@@ -148,7 +171,7 @@ def attribute_to_basin(df: pd.DataFrame) -> pd.DataFrame:
         matched.append(False)
         confidences.append(confidence)
         alternatives.append(json.dumps(alts))
-        is_offshores.append(viirs_type == 3)
+        is_offshores.append(viirs_type == 3 or offshore)
         commodities.append("mixed")
         productions.append(None)
 

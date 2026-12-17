@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), '..', '.env'))
 
-from api.firms import fetch_viirs_data
+from api.firms import fetch_viirs_data, REGIONS
 from api.climatetrace import fetch_country_emissions
 from api.copilot import router as copilot_router
 from api.wind import router as wind_router
@@ -24,6 +24,7 @@ from processing.clustering import cluster_flares
 from processing.emission_factors import calculate_emissions
 from processing.anomaly import detect_anomalies
 from processing.attribution import attribute_to_basin
+from processing.geolocate import assign_countries, drop_region_duplicates, display_country, canonical
 from data.wells_database import KNOWN_WELLS, COORD_WELLS
 from data.worldbank_flaring import (
     get_historical_trends,
@@ -103,6 +104,10 @@ async def _build_df(days: int):
     df = df[df["type"].isin([2, 3])]
     # Brightness and FRP thresholds
     df = df[(df["bright_ti4"] > 1600) | (df["frp"] > 1)]
+    # Overlapping search boxes return the same pixel more than once
+    df = drop_region_duplicates(df)
+    # Country from the detection's coordinates, not from the search box
+    df = assign_countries(df, REGIONS)
     df = cluster_flares(df)
     df = attribute_to_basin(df)
     df = calculate_emissions(df)
@@ -196,6 +201,8 @@ async def get_flares(days: int = Query(5, ge=1, le=5)):
                 "co2_factor":       "IPCC AR6 — 0.8 kg/m³ × 2.86 kg/kg",
                 "value_method":     "Elvidge V_gas × 38 MJ/scm ÷ 1055 × $3.5/MMBtu (Henry Hub proxy)",
                 "attr_method":      "Exact field match (15km)" if bool(row.get("matched_well", False)) else "Basin weighted probability",
+                "geo_method":       str(row.get("geo_method", "")),
+                "search_region":    str(row.get("region_basin", "")),
             },
         })
 
@@ -227,7 +234,7 @@ async def get_known_wells():
                 "id":               w.get("id", ""),
                 "name":             w.get("name", ""),
                 "company":          w.get("company", ""),
-                "country":          w.get("country", ""),
+                "country":          display_country(w.get("country", "")),
                 "commodity":        w.get("commodity", "mixed"),
                 "status":           w.get("status", "operating"),
                 "onshore":          w.get("onshore", True),
@@ -678,8 +685,11 @@ async def compare_2024(days: int = Query(5, ge=1, le=5)):
 
     # Convert live CO2-kt to estimated annual BCM
     # reverse Elvidge: V_m3 = co2_eq_t / (0.8 kg/m3 * 2.86 kg/kg)
-    # scale from `days` window to 365 days
-    scale = 365.0 / days
+    # Scale to a year by the number of days actually observed. FIRMS "last N
+    # days" spans N+2 calendar dates in UTC, so dividing by `days` overstated
+    # the annual rate by ~40%.
+    obs_days = max(1, int(df["date_str"].nunique())) if "date_str" in df.columns else days
+    scale = 365.0 / obs_days
     live_agg["live_gas_m3"]    = live_agg["co2_kt"] * 1000 / (0.8 * 2.86)
     live_agg["live_bcm_annual"] = live_agg["live_gas_m3"] * scale / 1e9
     live_agg["live_bcm_annual"] = live_agg["live_bcm_annual"].round(4)
@@ -688,6 +698,7 @@ async def compare_2024(days: int = Query(5, ge=1, le=5)):
     from data.worldbank_flaring import _ECONOMY, YEARS
     baseline_year = 2025 if 2025 in YEARS else 2024
     wb_baseline   = {country: year_data.get(baseline_year, 0.0) for country, year_data in _ECONOMY.items()}
+    wb_canon      = {canonical(c): v for c, v in wb_baseline.items()}
 
     # ── Country name bridge (live → WB names) ───────────────────────────────
     # The live data uses our normalised names; WB data uses the same normalised
@@ -704,6 +715,9 @@ async def compare_2024(days: int = Query(5, ge=1, le=5)):
             continue
 
         wb_bcm = wb_baseline.get(country, None)
+        # Same country, different spelling (UAE / United Arab Emirates, Eq. Guinea, …)
+        if wb_bcm is None:
+            wb_bcm = wb_canon.get(canonical(country))
         # Try partial case-insensitive match if exact fails
         if wb_bcm is None:
             cl = country.lower()

@@ -1,9 +1,66 @@
-# 🛢️ PETRO — Carbon Emissions Intelligence Platform
+# 🔥 PYRA — Orbital Emissions Observatory
 
 > Near-real-time global monitoring of carbon emissions from oil & gas flaring using NASA VIIRS satellite data, AI-powered analysis, World Bank baselines, and 7,110+ verified global extraction fields & offshore platforms.
 
 🌐 **[Live Dashboard](https://Yashank11.github.io/Petro_1201/)** &nbsp;|&nbsp; 📡 **[Backend API](https://petro-backend.onrender.com/docs)** &nbsp;|&nbsp; 📂 **[Repository](https://github.com/Yashank11/Petro_1201)**
 
+
+---
+
+## 🌌 The Observatory Interface
+
+The frontend is a custom React + Vite app laid out as an **orbital console**. Every region owns its own grid cell, so panels never overlap the globe or each other, from 4K monitors down to 1366×768 laptops and phones.
+
+```
+┌──────────────────────────── header: brand · oil ticker · window · focus · UTC ───────────────────┐
+│ rail │  instrument strip: sites · CO₂e · anomalies · countries · gas value (live sparklines)  │ d │
+│      ├──────────────────────────────────────────────────────────────────────────────────────┤ o │
+│ Intel│                                                                                      │ s │
+│ Emit │                     GLOBE STAGE — Mapbox 3D globe, auto-orbit,                       │ s │
+│ Alert│                     reticle optics, scan sweep, HUD legend,                          │ i │
+│ Hist │                     live cursor lat/lon, Plume · Orbit · Recenter                    │ e │
+│ Ctrl ├──────────────────────────────────────────────────────────────────────────────────────┤ r │
+│ AI   │  orbital timeline: day-by-day VIIRS passes with play-through                         │   │
+└──────┴──────────────────────────────────────────────────────────────────────────────────────┴───┘
+```
+
+- **Cinematic intro.** A rotating dotted planet, rendered on canvas, with flickering flare hotspots, an orbiting satellite and rising embers. Live headline numbers count up as soon as the backend answers. It also covers Render's cold start.
+- **Globe stage.** The globe is sized to fit its stage and slowly orbits until you touch it. A HUD shows the focus region, an FRP legend, live cursor coordinates and Plume / Orbit / Recenter controls.
+- **Instrument strip.** Five live readouts with deltas and sparklines. Click one to open the matching dossier.
+- **Rail + dossier.** Intel (trend + KPI cards), Emitters, Alerts, History (World Bank 2012–2025 + live-vs-baseline) and Controls (window, country focus, plume, registry). Click the open section again to collapse the dossier and give the globe the full width.
+- **PyraCopilot** docks into the dossier column instead of floating over the map.
+- **Mobile.** The rail becomes a bottom dock, and dossiers and Copilot open as full-height sheets.
+- **Design language.** An ember / ice palette, *Instrument Serif* display type with Space Grotesk and JetBrains Mono, and `prefers-reduced-motion` support.
+
+### 🎬 Orbital Tour
+Press **Tour** on the globe, or **T**. The camera flies a pitched, letterboxed route through the six biggest CO₂e basins in the current view. A caption card shows each basin's operator, CO₂e, site count, peak FRP and gas burned. Use ← / → to step, Space to pause and Esc to exit.
+
+### ⌘ Command palette
+Press **Ctrl / ⌘ + K** (or `/`) to search all **7,110 fields**, every country with live detections, the top 250 hotspots by FRP, and every console command. Pick a result to fly there or run the command.
+
+| Key | Action | Key | Action |
+|-----|--------|-----|--------|
+| `1`–`6` | Intel · Impact · Emitters · Alerts · History · Controls | `T` | Orbital tour |
+| `R` | Recenter globe | `O` | Toggle auto-orbit |
+| `N` | Toggle day / night line | `P` | Toggle wind plume |
+| `C` | PyraCopilot | `A` | Asset registry |
+| `Space` | Play / pause orbital passes | `Ctrl K` | Command palette |
+
+### 🌍 Climate Impact
+A new dossier section for the current focus:
+- the annualised CO₂e run-rate
+- what that equals in cars, homes, transatlantic seats and tree seedlings
+- carbon-cost exposure at EU ETS, the US social cost of carbon or a custom price
+- the gas volume and thermal energy burned
+- the share from routine vs transient flaring
+- a country breakdown you can click to focus
+
+Each detection is counted as one day of flaring at its measured rate. The equivalence factors are approximate.
+
+### 🌗 Live day / night terminator
+The globe shades the night hemisphere and draws the terminator line and the sub-solar point, updated every minute. The HUD shows what share of live sites are in darkness right now, and whether the point under your cursor is in day or night. VIIRS reads flares best at night.
+
+Design tokens and the console layout live in `frontend/src/observatory.css`, which loads after `index.css` (the component styles).
 
 ---
 
@@ -20,6 +77,12 @@
 - High-performance spatial indexing via spherical 3D Cartesian `cKDTree`
 - Snaps satellite flare hotspots to real verified fields within 15 km in **< 0.05 ms**
 - Deterministically identifies operating company, asset name, country, and baseline production capacity without expensive LLM guesswork
+
+### 📍 Border-Accurate Country Geolocation
+- Every detection's country comes from **where it actually is**, not from the FIRMS search box that fetched it (boxes overlap borders, e.g. Kuwait ↔ Iraq ↔ Iran)
+- Point-in-polygon test against **Natural Earth 1:10m** national borders (`data/countries.json.gz`, built by `data/build_countries.py`)
+- Offshore flares take the nearest coastline (≤ 400 km); on land, a flare only matches a field in another country if it sits within 3 km of the border
+- Duplicate detections from overlapping search boxes are removed, and each site shows how its country was located in **Data Provenance**
 
 ### 🌬️ Plume Simulator
 - Real-time wind vector visualization using Open-Meteo atmospheric data
@@ -84,8 +147,8 @@
                │
                ▼
 ┌──────────────────────────────────────────────────────────────────┐
-│               FRONTEND (React + Vite + Mapbox GL JS)             │
-│                                                                   │
+│      FRONTEND — PYRA Observatory (React + Vite + Mapbox GL JS)   │
+│  HeroIntro → console: InstrumentStrip · GlobeStage · dossier     │
 │  GlobalMap ─── KPICards ─── CompanyLeaderboard ─── AlertFeed     │
 │  EmissionsPulse ─── AnomalyIntelligenceChart ─── OilPriceTicker  │
 │  HistoricalFlaringChart ─── CompareBaseline2024 ─── FacilityCard │
@@ -108,7 +171,7 @@ git clone https://github.com/Yashank11/Petro_1201.git
 cd Petro_1201
 ```
 
-Create a `.env` file in the project root:
+Copy `.env.example` to `.env` in the project root and fill in your keys. The frontend reads `VITE_MAPBOX_TOKEN` and `VITE_API_BASE` from `frontend/.env` (dev) and `frontend/.env.production` (build):
 
 ```env
 FIRMS_MAP_KEY=your_nasa_firms_key
@@ -138,7 +201,7 @@ npm install
 npm run dev
 ```
 
-Dashboard → [http://localhost:5173](http://localhost:5173)
+Observatory → [http://localhost:5173/Petro_1201/](http://localhost:5173)
 
 ---
 
@@ -171,6 +234,8 @@ Dashboard → [http://localhost:5173](http://localhost:5173)
 ```
 1. FETCH    → NASA FIRMS VIIRS NRT data (8 major oil basins, configurable 1-5 day window)
 2. FILTER   → Industrial flares only (type 2/3), brightness > 1600K, FRP > 1 MW
+   LOCATE   → De-duplicate overlapping search boxes; country from Natural Earth
+              1:10m borders (offshore → nearest coastline)
 3. CLUSTER  → DBSCAN (eps = 1 km, haversine metric) to merge co-located detections
 4. ATTRIBUTE→ 3D cKDTree spatial matching against 7,110 verified fields (15 km radius)
               Sets exact operator, asset name, offshore platform tag, and production capacity;
@@ -217,19 +282,25 @@ petro/
 │   │   ├── clustering.py        # DBSCAN spatial clustering
 │   │   ├── emission_factors.py  # Elvidge FRP → gas volume → CO₂
 │   │   ├── anomaly.py           # Statistical anomaly detection
+│   │   ├── geolocate.py         # Border-accurate country lookup (point-in-polygon)
 │   │   └── attribution.py       # 3D cKDTree asset & operator attribution
 │   └── data/
 │       ├── wells_database.py    # 3D cKDTree spatial index for 7,110 fields
+│       ├── countries.json.gz    # Natural Earth 1:10m country borders (compact)
+│       ├── build_countries.py   # Rebuilds countries.json.gz from Natural Earth GeoJSON
 │       ├── oil_gas_fields.json  # 7,110 GEM GOGET verified assets (93 countries)
 │       ├── ingest_fields.py     # GEM GOGET ingestion utility
 │       ├── worldbank_flaring.py # WB GFMR data processor
-│       └── *.xlsx               # World Bank flaring datasets
+│       ├── wb_flaring_by_economy_2012_2025.xlsx   # WB annual BCM by country
+│       └── wb_flaring_by_location_2012_2024.xlsx  # WB per-site BCM
 ├── frontend/
 │   ├── src/
-│   │   ├── App.jsx              # Main dashboard layout
-│   │   ├── api/client.js        # Axios API client
-│   │   ├── index.css            # Full design system
-│   │   └── components/          # 17 React components
+│   │   ├── App.jsx              # Console shell (header, rail, strip, stage, timeline, dossier)
+│   │   ├── api/client.js        # Axios API client (all backend endpoints)
+│   │   ├── index.css            # Component styles
+│   │   ├── observatory.css      # Design tokens + observatory layout
+│   │   ├── lib/sun.js           # Solar geometry for the day/night terminator
+│   │   └── components/          # 25 React components (GlobeStage, OrbitalTour, CommandPalette, ImpactPanel, …)
 │   ├── vite.config.js           # Vite + proxy config
 │   └── package.json
 ├── render.yaml                  # Render deployment blueprint
@@ -249,6 +320,7 @@ petro/
 | **World Bank GFMR** | Historical flaring volumes (2012–2024) | [worldbank.org/en/programs/gasflaringreduction](https://www.worldbank.org/en/programs/gasflaringreduction) |
 | **Elvidge et al. 2016** | FRP → gas volume calibration | *Remote Sensing of Environment* |
 | **IPCC AR6** | CO₂ emission factor (2.86 kg CO₂/kg CH₄) | [ipcc.ch](https://www.ipcc.ch) |
+| **Natural Earth** | 1:10m admin-0 country borders for flare geolocation (public domain) | [naturalearthdata.com](https://www.naturalearthdata.com) |
 | **Open-Meteo** | Wind speed/direction for plume modeling | [open-meteo.com](https://open-meteo.com) |
 | **Yahoo Finance** | Live crude oil & natural gas prices | [finance.yahoo.com](https://finance.yahoo.com) |
 

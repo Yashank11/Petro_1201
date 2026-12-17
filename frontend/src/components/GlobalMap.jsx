@@ -56,8 +56,9 @@ const GlobalMap = forwardRef(function GlobalMap(
     const map = new mapboxgl.Map({
       container:  containerRef.current,
       style:      'mapbox://styles/mapbox/dark-v11',
-      center:     [50, 26],
-      zoom:       2.4,
+      center:     [50, 22],
+      // Fit the whole sphere to the stage: globe diameter ≈ 512·2^z / π px
+      zoom:       Math.min(2.2, Math.max(0.6, Math.log2(Math.min(containerRef.current?.clientWidth || 500, containerRef.current?.clientHeight || 500) * 0.0040))),
       projection: 'globe',
     })
 
@@ -66,11 +67,11 @@ const GlobalMap = forwardRef(function GlobalMap(
       setTimeout(() => map.resize(), 100)
       // Globe atmosphere
       map.setFog({
-        color:           'rgb(5, 8, 16)',
-        'high-color':    'rgb(0, 30, 60)',
-        'horizon-blend': 0.05,
-        'space-color':   'rgb(5, 8, 16)',
-        'star-intensity': 0.8,
+        color:           'rgb(10, 10, 18)',
+        'high-color':    'rgb(120, 46, 18)',
+        'horizon-blend': 0.06,
+        'space-color':   'rgb(2, 3, 10)',
+        'star-intensity': 0.65,
       })
 
       // ── Source: all known wells (from Excel) ──────────────────────────
@@ -387,34 +388,6 @@ const GlobalMap = forwardRef(function GlobalMap(
         />
       )}
 
-      {/* Legend */}
-      <div className="map-overlay bot-right" style={{ pointerEvents: 'none' }}>
-        <div className="section-label" style={{ marginBottom: 8 }}>FRP Intensity</div>
-        {[['< 5 MW', '#00d4ff'], ['5–15 MW', '#00ff88'], ['15–40 MW', '#ffcc00'],
-          ['40–100 MW', '#ff6b2b'], ['> 100 MW', '#ff3366']].map(([label, color]) => (
-          <div key={label} className="legend-row">
-            <div className="legend-swatch" style={{ background: color, boxShadow: `0 0 6px ${color}` }} />
-            <span style={{ fontSize: 10 }}>{label}</span>
-          </div>
-        ))}
-        <div style={{ height: 1, background: 'var(--border)', margin: '6px 0' }} />
-        <div className="legend-row">
-          <div style={{ width: 12, height: 12, borderRadius: 3, border: '1.5px solid #ff3366', boxShadow: '0 0 6px #ff3366' }} />
-          <span style={{ fontSize: 10, color: '#ff3366' }}>Anomaly</span>
-        </div>
-        <div className="legend-row">
-          <div style={{ width: 12, height: 12, borderRadius: 3, border: '1.5px solid #00ff88', boxShadow: '0 0 6px #00ff88' }} />
-          <span style={{ fontSize: 10, color: '#00ff88' }}>Matched Well</span>
-        </div>
-        <div className="legend-row">
-          <div style={{ width: 12, height: 12, borderRadius: '50%', border: '1.2px solid rgba(100,150,200,0.5)', background: 'rgba(60,80,110,0.6)' }} />
-          <span style={{ fontSize: 10, color: 'rgba(130,160,200,0.8)' }}>Known Well (Dormant)</span>
-        </div>
-        <div className="legend-row">
-          <div style={{ width: 12, height: 12, borderRadius: '50%', background: '#f59e0b', boxShadow: '0 0 6px #f59e0b' }} />
-          <span style={{ fontSize: 10, color: '#f59e0b' }}>Unattributed</span>
-        </div>
-      </div>
     </div>
   )
 })

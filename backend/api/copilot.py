@@ -305,7 +305,9 @@ async def _execute_tool(name: str, args: dict) -> Any:
             )
             .reset_index()
         )
-        scale = 365.0 / days
+        # Annualise by observed days (FIRMS "last N days" spans N+2 UTC dates)
+        obs_days = max(1, int(df["date_str"].nunique())) if "date_str" in df.columns else days
+        scale = 365.0 / obs_days
         live_agg["live_bcm_annual"] = live_agg["co2_kt"] * 1000 / (0.8 * 2.86) * scale / 1e9
         from data.worldbank_flaring import _ECONOMY
         wb_2024 = {c: y.get(2024, 0.0) for c, y in _ECONOMY.items()}
@@ -313,6 +315,9 @@ async def _execute_tool(name: str, args: dict) -> Any:
         for _, row in live_agg.iterrows():
             country = row["country"]
             wb_bcm = wb_2024.get(country)
+            if wb_bcm is None:
+                from processing.geolocate import canonical
+                wb_bcm = {canonical(k): v for k, v in wb_2024.items()}.get(canonical(country))
             if wb_bcm is None:
                 cl = country.lower()
                 for k, v in wb_2024.items():

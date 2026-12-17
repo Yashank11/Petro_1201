@@ -337,6 +337,7 @@ export default function FacilityCard({ site, flares, onClose }) {
                   <div className="prov-row"><span>CO₂ Factor</span><span>{props.co2_factor || 'IPCC AR6 — 0.8 kg/m³ × 2.86 kg/kg'}</span></div>
                   <div className="prov-row"><span>Value Method</span><span>{props.value_method || 'Elvidge Vₐ × 38 MJ/scm ÷ 1055 × $3.5/MMBtu'}</span></div>
                   <div className="prov-row"><span>Attribution Logic</span><span>{props.attr_method || (isMatched ? 'Exact well match (5km)' : 'Basin weighted probability')}</span></div>
+                  {props.geo_method && <div className="prov-row"><span>Country Located By</span><span>{props.geo_method}</span></div>}
                   <div className="prov-row"><span>Cluster ID</span><span style={{ fontFamily: 'var(--font-mono)', fontSize: 10 }}>{props.id}</span></div>
                   <div className="prov-row"><span>Coordinates</span><span style={{ fontFamily: 'var(--font-mono)', fontSize: 10 }}>{props._lat?.toFixed(4) || '—'}°, {props._lon?.toFixed(4) || '—'}°</span></div>
                 </div>

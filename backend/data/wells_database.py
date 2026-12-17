@@ -82,6 +82,31 @@ def find_nearest_well(lat: float, lon: float, radius_km: float = 15.0) -> Option
     return None
 
 
+def find_wells_near(lat: float, lon: float, radius_km: float = 15.0, k: int = 12) -> List[Dict[str, Any]]:
+    """
+    Up to k fields within radius_km of (lat, lon), nearest first.
+    Lets attribution prefer a field in the same country as the detection
+    instead of blindly taking the nearest one across a border.
+    """
+    if _TREE is None or not COORD_WELLS:
+        return []
+    lat_rad, lon_rad = math.radians(lat), math.radians(lon)
+    q = [
+        _EARTH_RADIUS_KM * math.cos(lat_rad) * math.cos(lon_rad),
+        _EARTH_RADIUS_KM * math.cos(lat_rad) * math.sin(lon_rad),
+        _EARTH_RADIUS_KM * math.sin(lat_rad),
+    ]
+    chord_r = 2.0 * _EARTH_RADIUS_KM * math.sin(radius_km / (2.0 * _EARTH_RADIUS_KM))
+    dists, idxs = _TREE.query(q, k=min(k, len(COORD_WELLS)), distance_upper_bound=chord_r)
+    out = []
+    for d, i in zip(np.atleast_1d(dists), np.atleast_1d(idxs)):
+        if i < len(COORD_WELLS) and np.isfinite(d):
+            m = dict(COORD_WELLS[i])
+            m["dist_km"] = round(float(d), 2)
+            out.append(m)
+    return out
+
+
 if __name__ == "__main__":
     print(f"Total known fields: {len(KNOWN_WELLS)}")
     print(f"  With coordinates: {len(COORD_WELLS)}")

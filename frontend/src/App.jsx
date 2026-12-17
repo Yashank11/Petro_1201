@@ -1,5 +1,4 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
-import GlobalMap from './components/GlobalMap'
 import KPICards from './components/KPICards'
 import CompanyLeaderboard from './components/CompanyLeaderboard'
 import AnomalyIntelligenceChart from './components/AnomalyIntelligenceChart'
@@ -7,27 +6,21 @@ import AlertFeed from './components/AlertFeed'
 import Sidebar from './components/Sidebar'
 import WellDatabase from './components/WellDatabase'
 import OilPriceTicker from './components/OilPriceTicker'
-import EmissionsPulse from './components/EmissionsPulse'
 import FacilityCard from './components/FacilityCard'
 import HistoricalFlaringChart from './components/HistoricalFlaringChart'
+import CompareBaseline2024 from './components/CompareBaseline2024'
 import PetroCopilot from './components/PetroCopilot'
 import PlumeControls from './components/PlumeControls'
 import TimeLapsePlayer from './components/TimeLapsePlayer'
+import HeroIntro from './components/HeroIntro'
+import GlobeStage from './components/GlobeStage'
+import InstrumentStrip from './components/InstrumentStrip'
+import ImpactPanel from './components/ImpactPanel'
+import CommandPalette from './components/CommandPalette'
 import {
   getSummary, getFlares, getEmitters, getAlerts,
   getTrends, getKnownWells, getOilPrices, getWind,
 } from './api/client'
-
-// ── Loading screen ──────────────────────────────────────────────────────────
-function LoadingScreen({ subtext }) {
-  return (
-    <div className="loading-screen">
-      <div className="spinner" />
-      <div className="loading-logo">PYRA</div>
-      <div className="loading-sub">{subtext || "Ingesting satellite + well data…"}</div>
-    </div>
-  )
-}
 
 // ── CSV Export ───────────────────────────────────────────────────────────────
 function exportFlaresCSV(flares) {
@@ -61,11 +54,39 @@ function exportFlaresCSV(flares) {
   a.click(); URL.revokeObjectURL(url)
 }
 
+// ── Rail icons ───────────────────────────────────────────────────────────────
+const I = {
+  intel:    <path d="M4 19V9M10 19V5M16 19v-7M22 19H2" />,
+  impact:   <><path d="M12 3v18M6 21h12M4 7h16" /><path d="M4 7l-2.5 6a3 3 0 0 0 5 0L4 7zM20 7l-2.5 6a3 3 0 0 0 5 0L20 7z" /></>,
+  search:   <><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></>,
+  emitters: <path d="M12 3c2 3.5 5 5.6 5 9.5A5 5 0 0 1 7 12.5C7 10 8.5 8.6 9.5 7c.4 1.9 1.4 2.8 2.5 3.3C12 7.8 11.6 5.4 12 3z" />,
+  alerts:   <><path d="M12 3 2 20h20L12 3z" /><path d="M12 10v4M12 17h.01" /></>,
+  history:  <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  controls: <><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>,
+  assets:   <><ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" /></>,
+  copilot:  <><path d="M12 3a9 9 0 0 1 9 9c0 4-2.6 7.3-6.2 8.5L12 21l-2.8-.5A9 9 0 0 1 12 3z" /><path d="M8.5 12h.01M12 12h.01M15.5 12h.01" /></>,
+  download: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
+  refresh:  <><path d="M21 12a9 9 0 1 1-3-6.7" /><path d="M21 4v5h-5" /></>,
+}
+const Icon = ({ name, size = 18 }) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{I[name]}</svg>
+)
+
+const SECTIONS = {
+  intel:    { title: 'Intelligence',     sub: 'VIIRS NRT · Elvidge 2016 · IPCC AR6' },
+  impact:   { title: 'Climate impact',   sub: 'Run-rate · equivalents · carbon cost' },
+  emitters: { title: 'Top emitters',     sub: 'Ranked by CO₂e · 3D KD-tree attribution' },
+  alerts:   { title: 'Anomaly feed',     sub: '2σ spikes above rolling baseline' },
+  history:  { title: 'Flaring history',  sub: 'World Bank GFMR · 2012 – 2025' },
+  controls: { title: 'Mission controls', sub: 'Window · focus · plume · registry' },
+}
+
+const isNarrow = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 860px)').matches
+
 // ── Main App ────────────────────────────────────────────────────────────────
 export default function App() {
   const [days,          setDays]          = useState(5)
   const [activeCountry, setActiveCountry] = useState('all')
-  const [activeTab,     setActiveTab]     = useState('leaderboard')
   const [selectedDate,  setSelectedDate]  = useState('all')
   const [isPlaying,     setIsPlaying]     = useState(false)
   const [loading,       setLoading]       = useState(true)
@@ -80,17 +101,19 @@ export default function App() {
   const [alerts,     setAlerts]     = useState([])
   const [trends,     setTrends]     = useState([])
   const [knownWells, setKnownWells] = useState(null)
-  const [oilPrices,  setOilPrices]  = useState(null)
-
-  // Mobile navigation state ('map' | 'analytics' | 'emitters' | 'trends')
-  const [mobileTab,      setMobileTab]      = useState('map')
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   // Plume simulator state
   const [wind,         setWind]         = useState([])
   const [windLoading,  setWindLoading]  = useState(false)
-  const [plumeVisible, setPlumeVisible] = useState(false)   // off by default until first wind fetch
+  const [plumeVisible, setPlumeVisible] = useState(false)
   const [plumeOpacity, setPlumeOpacity] = useState(0.82)
+
+  // Console UI state
+  const [introState,  setIntroState]  = useState('shown') // shown | leaving | gone
+  const [section,     setSection]     = useState(() => (isNarrow() ? null : 'emitters'))
+  const [copilotOpen, setCopilotOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [clock,       setClock]       = useState(new Date())
 
   const mapRef = useRef(null)
 
@@ -99,15 +122,13 @@ export default function App() {
     setLoadingSubtext('Ingesting satellite + well data…')
     setError(null)
 
-    // Set a timer to show cold-start alert if it takes > 5 seconds
+    // Render's free tier sleeps; explain the wait if it takes > 5 s
     const timer = setTimeout(() => {
-      setLoadingSubtext(
-        '📡 Server is starting up... Render\'s free tier goes to sleep after inactivity. Waking up the server takes about 50 seconds. Please wait!'
-      )
+      setLoadingSubtext('Waking the server — Render\'s free tier sleeps when idle. This takes about 50 seconds.')
     }, 5000)
 
     try {
-      const [sumRes, flareRes, emitRes, alertRes, trendRes, priceRes] = await Promise.all([
+      const [sumRes, flareRes, emitRes, alertRes, trendRes] = await Promise.all([
         getSummary(days),
         getFlares(days),
         getEmitters(days, 20),
@@ -120,7 +141,6 @@ export default function App() {
       setEmitters(emitRes.data)
       setAlerts(alertRes.data)
       setTrends(trendRes.data)
-      setOilPrices(priceRes.data)
     } catch (e) {
       setError('Cannot reach the backend. Make sure the API is running and awake.')
       console.error(e)
@@ -130,7 +150,7 @@ export default function App() {
     }
   }, [days])
 
-  // Fetch known wells once (static data — no day dependency)
+  // Known wells — static, fetched once
   useEffect(() => {
     getKnownWells()
       .then(res => setKnownWells(res.data))
@@ -139,21 +159,20 @@ export default function App() {
 
   useEffect(() => { fetchAll() }, [fetchAll])
 
-  // Fetch wind data (non-blocking, runs after flares load)
+  // Wind vectors (non-blocking, after main data)
   useEffect(() => {
-    if (loading) return   // wait for main data first
+    if (loading) return
     setWindLoading(true)
     getWind(days)
       .then(res => {
         setWind(res.data || [])
-        // Auto-enable plume on first successful fetch
         setPlumeVisible(v => v || (res.data?.length > 0))
       })
       .catch(err => console.warn('Wind fetch failed:', err))
       .finally(() => setWindLoading(false))
   }, [days, loading]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // PetroCopilot map filter event handler
+  // PyraCopilot can set the country filter
   useEffect(() => {
     const handler = (e) => {
       const country = e.detail?.country
@@ -163,19 +182,15 @@ export default function App() {
     return () => window.removeEventListener('copilot:filter', handler)
   }, [])
 
-  // Trigger Mapbox resize when switching back to the map tab on mobile
-  useEffect(() => {
-    if (mobileTab === 'map') {
-      const timer = setTimeout(() => {
-        if (mapRef.current?.__resize) {
-          mapRef.current.__resize()
-        }
-      }, 100)
-      return () => clearTimeout(timer)
-    }
-  }, [mobileTab])
+  useEffect(() => { const id = setInterval(() => setClock(new Date()), 1000); return () => clearInterval(id) }, [])
 
-  // Country matching helper supporting exact names & variations (e.g. USA / United States)
+  // Keep the WebGL canvas sized after layout transitions
+  useEffect(() => {
+    const t = setTimeout(() => mapRef.current?.__resize?.(), 520)
+    return () => clearTimeout(t)
+  }, [section])
+
+  // Country matching helper (handles USA / United States etc.)
   const matchesCountry = useCallback((itemCountry, targetCountry) => {
     if (!targetCountry || targetCountry === 'all') return true
     if (!itemCountry) return false
@@ -186,17 +201,17 @@ export default function App() {
     return item.includes(target) || target.includes(item)
   }, [])
 
-  // Available unique dates extracted from satellite observations
   const availableDates = useMemo(() => {
     if (!flares?.features) return []
-    const datesSet = new Set()
-    flares.features.forEach(f => {
-      if (f.properties?.date) datesSet.add(f.properties.date)
-    })
-    return Array.from(datesSet).sort()
+    const s = new Set()
+    flares.features.forEach(f => { if (f.properties?.date) s.add(f.properties.date) })
+    return Array.from(s).sort()
   }, [flares])
 
-  // Aggregate stats per date for time-lapse player
+  // Days the data actually covers. FIRMS "last N days" spans N+2 UTC dates,
+  // so window totals are divided by observed dates, not the requested window.
+  const windowDays = selectedDate !== 'all' ? 1 : (availableDates.length || days)
+
   const dateStats = useMemo(() => {
     if (!flares?.features) return {}
     const stats = {}
@@ -211,40 +226,26 @@ export default function App() {
     return stats
   }, [flares])
 
-  // Filter flares by active country AND selected date
   const visibleFlares = useMemo(() => {
     if (!flares) return null
-    const filtered = (flares.features || []).filter(f => {
-      const matchCountry = matchesCountry(f.properties?.country, activeCountry)
-      const matchDate = selectedDate === 'all' || f.properties?.date === selectedDate
-      return matchCountry && matchDate
-    })
-    return {
-      ...flares,
-      features: filtered,
-    }
+    const filtered = (flares.features || []).filter(f =>
+      matchesCountry(f.properties?.country, activeCountry) &&
+      (selectedDate === 'all' || f.properties?.date === selectedDate)
+    )
+    return { ...flares, features: filtered }
   }, [flares, activeCountry, selectedDate, matchesCountry])
 
-  // Dynamically recalculate KPI summary based on selected country AND selected date
+  // KPI summary recalculated for the active country/date
   const currentSummary = useMemo(() => {
     if (!summary) return null
     if (activeCountry === 'all' && selectedDate === 'all') return summary
-
-    let filtered = flares?.features || []
-    if (activeCountry !== 'all') {
-      filtered = filtered.filter(f => matchesCountry(f.properties?.country, activeCountry))
-    }
-    if (selectedDate !== 'all') {
-      filtered = filtered.filter(f => f.properties?.date === selectedDate)
-    }
-
+    const filtered = visibleFlares?.features || []
     const activeSites = filtered.length
-    const totalDetections = filtered.reduce((acc, f) => acc + (f.properties?.cluster_size || 1), 0)
-    const totalCo2Kt = filtered.reduce((acc, f) => acc + (f.properties?.co2_eq_t || 0), 0) / 1000
-    const totalGasUsd = filtered.reduce((acc, f) => acc + (f.properties?.gas_value_usd || 0), 0)
+    const totalDetections = filtered.reduce((a, f) => a + (f.properties?.cluster_size || 1), 0)
+    const totalCo2Kt = filtered.reduce((a, f) => a + (f.properties?.co2_eq_t || 0), 0) / 1000
+    const totalGasUsd = filtered.reduce((a, f) => a + (f.properties?.gas_value_usd || 0), 0)
     const anomalyCount = filtered.filter(f => f.properties?.is_anomaly).length
-    const avgFrp = activeSites > 0 ? filtered.reduce((acc, f) => acc + (f.properties?.frp || 0), 0) / activeSites : 0
-
+    const avgFrp = activeSites > 0 ? filtered.reduce((a, f) => a + (f.properties?.frp || 0), 0) / activeSites : 0
     return {
       ...summary,
       total_detections: totalDetections,
@@ -255,323 +256,340 @@ export default function App() {
       avg_frp_mw: Number(avgFrp.toFixed(1)),
       countries_affected: activeSites > 0 ? (activeCountry !== 'all' ? 1 : new Set(filtered.map(f => f.properties?.country)).size) : 0,
     }
-  }, [summary, flares, activeCountry, selectedDate, matchesCountry])
+  }, [summary, visibleFlares, activeCountry, selectedDate])
 
-  // Filter top emitters list by active country
   const currentEmitters = useMemo(() => {
-    if (!emitters) return []
-    if (activeCountry === 'all') return emitters
-    return emitters.filter(e => matchesCountry(e.country, activeCountry) || matchesCountry(e.basin, activeCountry))
+    if (activeCountry === 'all') return emitters || []
+    return (emitters || []).filter(e => matchesCountry(e.country, activeCountry) || matchesCountry(e.basin, activeCountry))
   }, [emitters, activeCountry, matchesCountry])
 
-  // Filter ESG alerts by active country
   const currentAlerts = useMemo(() => {
-    if (!alerts) return []
-    if (activeCountry === 'all') return alerts
-    return alerts.filter(a => matchesCountry(a.country, activeCountry))
+    if (activeCountry === 'all') return alerts || []
+    return (alerts || []).filter(a => matchesCountry(a.country, activeCountry))
   }, [alerts, activeCountry, matchesCountry])
 
-  // FlyTo handler for WellDatabase
   const handleFlyTo = useCallback((lon, lat) => {
-    if (mapRef.current?.__flyTo) {
-      mapRef.current.__flyTo(lon, lat, 12)
-    }
+    mapRef.current?.__flyTo?.(lon, lat, 12)
     setWellDBOpen(false)
   }, [])
 
-  // Handle map site selection → open FacilityCard
-  const handleSelectSite = useCallback((props) => {
-    setSelectedSite(props)
-  }, [])
+  const handleSelectSite = useCallback((props) => setSelectedSite(props), [])
+
+  // ── Keyboard shortcuts ──────────────────────────────────────────────────
+  useEffect(() => {
+    if (introState !== 'gone') return
+    const ORDER = ['intel', 'impact', 'emitters', 'alerts', 'history', 'controls']
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen(o => !o); return }
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (paletteOpen || e.target?.closest?.('input, textarea, select, [contenteditable]')) return
+      const k = e.key.toLowerCase()
+      if (k === '/' || k === '?') { e.preventDefault(); setPaletteOpen(true); return }
+      const n = Number(k)
+      if (n >= 1 && n <= ORDER.length) { setCopilotOpen(false); setSection(s => (s === ORDER[n - 1] ? null : ORDER[n - 1])); return }
+      const map = {
+        t: () => window.dispatchEvent(new CustomEvent('pyra:tour')),
+        r: () => window.dispatchEvent(new CustomEvent('pyra:recenter')),
+        o: () => window.dispatchEvent(new CustomEvent('pyra:orbit')),
+        n: () => window.dispatchEvent(new CustomEvent('pyra:night')),
+        p: () => setPlumeVisible(v => !v),
+        c: () => setCopilotOpen(o => !o),
+        a: () => setWellDBOpen(true),
+        ' ': () => setIsPlaying(p => !p),
+      }
+      if (map[k]) { e.preventDefault(); map[k]() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [introState, paletteOpen])
+
+  const enter = () => {
+    setIntroState('leaving')
+    setTimeout(() => { setIntroState('gone'); mapRef.current?.__resize?.() }, 900)
+  }
+
+  // Rail behaviour: clicking the open section collapses the dossier (focus mode)
+  const openSection = (id) => {
+    setCopilotOpen(false)
+    setSection(s => (s === id ? null : id))
+  }
+  const toggleCopilot = () => setCopilotOpen(o => !o)
+
+  const focusLabel = activeCountry === 'all' ? 'Global watch' : activeCountry
+  const utc = clock.toISOString().slice(11, 19)
+  const meta = section ? SECTIONS[section] : null
+  const wide = section === 'history'
+
+  const emit = (name) => window.dispatchEvent(new CustomEvent(name))
+  const flyTo = (lon, lat, zoom) => mapRef.current?.__flyTo?.(lon, lat, zoom)
+
+  const commands = [
+    { id: 'tour',     label: 'Start orbital tour',          sub: 'Cinematic fly-through of the top CO₂e hotspots', keys: ['T'], run: () => emit('pyra:tour'), keywords: 'cinematic fly play' },
+    { id: 'impact',   label: 'Open climate impact',         sub: 'Run-rate, equivalents, carbon cost', keys: ['2'], run: () => { setCopilotOpen(false); setSection('impact') }, keywords: 'carbon tax cost equivalents' },
+    { id: 'copilot',  label: 'Ask PyraCopilot',             sub: 'AI analyst with live data tools', keys: ['C'], run: () => setCopilotOpen(true), keywords: 'ai chat gemini' },
+    { id: 'recenter', label: 'Recenter globe',              keys: ['R'], run: () => emit('pyra:recenter'), keywords: 'reset home' },
+    { id: 'orbit',    label: 'Toggle auto-orbit',           keys: ['O'], run: () => emit('pyra:orbit'), keywords: 'spin rotate' },
+    { id: 'night',    label: 'Toggle day / night line',     keys: ['N'], run: () => emit('pyra:night'), keywords: 'terminator sun dark' },
+    { id: 'plume',    label: 'Toggle wind plume simulation', keys: ['P'], run: () => setPlumeVisible(v => !v), keywords: 'wind smoke' },
+    { id: 'play',     label: 'Play / pause orbital passes', keys: ['Space'], run: () => setIsPlaying(p => !p), keywords: 'timelapse timeline' },
+    { id: 'assets',   label: 'Open asset registry',         sub: '7,110 verified fields and platforms', keys: ['A'], run: () => setWellDBOpen(true), keywords: 'wells database fields' },
+    { id: 'all',      label: 'Show all regions',            run: () => setActiveCountry('all'), keywords: 'clear reset filter global' },
+    { id: 'csv',      label: 'Export visible flares as CSV', run: () => exportFlaresCSV(flares), keywords: 'download' },
+    { id: 'refresh',  label: 'Refresh satellite data',      run: () => fetchAll(), keywords: 'reload' },
+    ...['intel', 'emitters', 'alerts', 'history', 'controls'].map(id => ({
+      id: `go-${id}`, label: `Open ${SECTIONS[id].title.toLowerCase()}`, sub: SECTIONS[id].sub,
+      run: () => { setCopilotOpen(false); setSection(id) }, keywords: id,
+    })),
+  ]
+
+  const RAIL = [
+    { id: 'intel',    label: 'Intel' },
+    { id: 'impact',   label: 'Impact' },
+    { id: 'emitters', label: 'Emitters' },
+    { id: 'alerts',   label: 'Alerts', badge: currentAlerts.length || null },
+    { id: 'history',  label: 'History' },
+    { id: 'controls', label: 'Controls' },
+  ]
 
   return (
     <>
-      {loading && <LoadingScreen subtext={loadingSubtext} />}
+      {introState !== 'gone' && (
+        <HeroIntro
+          summary={summary}
+          loading={loading}
+          loadingSubtext={loadingSubtext}
+          error={error}
+          onEnter={enter}
+          leaving={introState === 'leaving'}
+        />
+      )}
 
-      <div className="app-shell">
-        {/* ── Top bar ──────────────────────────────────────────────────── */}
-        <header className="topbar">
-          <button
-            className="mobile-menu-btn"
-            onClick={() => setMobileMenuOpen(o => !o)}
-            aria-label="Toggle filter menu"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              {mobileMenuOpen ? (
-                <>
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </>
-              ) : (
-                <>
-                  <line x1="3" y1="12" x2="21" y2="12" />
-                  <line x1="3" y1="6" x2="21" y2="6" />
-                  <line x1="3" y1="18" x2="21" y2="18" />
-                </>
-              )}
-            </svg>
-          </button>
-
-          <div className="topbar-logo">
-            <div className="dot" />
-            PYRA
-          </div>
-          <span className="topbar-subtitle">
-            Carbon Emissions Intelligence
-          </span>
-
-          {/* Live oil prices inline */}
-          <OilPriceTicker />
-
-          <div className="topbar-spacer" />
-          <div className="live-pill">Live</div>
-          <div className="topbar-badge badge-desktop">VIIRS NRT</div>
-          <div className="topbar-badge" style={{ color: 'var(--orange)', borderColor: 'rgba(255,107,43,0.35)', background: 'var(--orange-dim)' }}>
-            {days}d
-          </div>
-          {summary?.unattributed_count > 0 && (
-            <div className="topbar-badge badge-desktop" style={{ color: '#f59e0b', borderColor: 'rgba(245,158,11,0.35)', background: 'rgba(245,158,11,0.1)' }}>
-              ⚠ {summary.unattributed_count}
+      <div className={`con ${introState === 'gone' ? 'con-live' : ''} ${section ? 'has-dossier' : 'no-dossier'} ${wide ? 'dossier-wide' : ''}`}>
+        {/* ── Header ───────────────────────────────────────────────────── */}
+        <header className="con-head">
+          <div className="con-brand">
+            <span className="con-mark"><span /></span>
+            <div className="con-brand-text">
+              <div className="con-brand-name">PYRA</div>
+              <div className="con-brand-sub">Orbital Emissions Observatory</div>
             </div>
-          )}
-          <button
-            onClick={() => exportFlaresCSV(flares)}
-            title="Export current flares as CSV"
-            className="topbar-action-btn badge-desktop"
-            style={{
-              background: 'var(--green-dim)', border: '1px solid rgba(0,255,136,0.35)',
-              color: 'var(--green)', borderRadius: 6, padding: '4px 10px',
-              fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
-              letterSpacing: 0.5,
-            }}
-          >
-            ↓ CSV
+          </div>
+          <div className="con-head-div" />
+          <div className="con-ticker"><OilPriceTicker /></div>
+          <div className="con-spacer" />
+          <button className="con-search" onClick={() => setPaletteOpen(true)} title="Search and commands">
+            <Icon name="search" size={15} />
+            <span>Search fields, countries, commands</span>
+            <kbd>Ctrl K</kbd>
           </button>
-          <button
-            onClick={fetchAll}
-            className="topbar-action-btn"
-            style={{
-              background: 'var(--cyan-dim)', border: '1px solid var(--border-glow)',
-              color: 'var(--cyan)', borderRadius: 6, padding: '4px 12px',
-              fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
-              letterSpacing: 0.5,
-            }}
-          >
-            ↻
-          </button>
+          <div className="con-head-stat"><em>Window</em><span>{days} days</span></div>
+          <div className="con-head-stat"><em>Focus</em><span>{activeCountry === 'all' ? 'All regions' : activeCountry}</span></div>
+          <div className="con-clock"><span className="con-live-dot" /><em>UTC</em>{utc}</div>
+          <div className="con-head-actions">
+            <button className="con-icon-btn" onClick={() => exportFlaresCSV(flares)} title="Export visible flares as CSV"><Icon name="download" size={16} /></button>
+            <button className={`con-icon-btn ${loading ? 'spinning' : ''}`} onClick={fetchAll} title="Refresh data"><Icon name="refresh" size={16} /></button>
+          </div>
         </header>
 
-        {/* Mobile Navigation Dock */}
-        <nav className="mobile-nav-dock">
-          {[
-            { id: 'map',       icon: '🌍', label: 'Globe' },
-            { id: 'analytics', icon: '📊', label: 'KPI Intel' },
-            { id: 'emitters',  icon: '⚡', label: 'Emitters', badge: currentAlerts.length || null },
-            { id: 'trends',    icon: '📈', label: 'History' },
-          ].map(tab => (
+        {/* ── Rail ─────────────────────────────────────────────────────── */}
+        <nav className="con-rail" aria-label="Sections">
+          {RAIL.map(r => (
             <button
-              key={tab.id}
-              className={`mobile-dock-btn ${mobileTab === tab.id ? 'active' : ''}`}
-              onClick={() => setMobileTab(tab.id)}
+              key={r.id}
+              className={`rail-btn ${section === r.id && !copilotOpen ? 'on' : ''}`}
+              onClick={() => openSection(r.id)}
+              title={SECTIONS[r.id].title}
             >
-              <span className="dock-icon">{tab.icon}</span>
-              <span className="dock-label">{tab.label}</span>
-              {tab.badge && <span className="dock-badge">{tab.badge}</span>}
+              <Icon name={r.id} />
+              <span>{r.label}</span>
+              {r.badge && <b>{r.badge}</b>}
             </button>
           ))}
+          <div className="rail-sep" />
+          <button className="rail-btn rail-assets" onClick={() => setWellDBOpen(true)} title="Asset registry (7,110 fields)">
+            <Icon name="assets" /><span>Assets</span>
+          </button>
+          <button className={`rail-btn rail-copilot ${copilotOpen ? 'on' : ''}`} onClick={toggleCopilot} title="PyraCopilot AI analyst">
+            <Icon name="copilot" /><span>Copilot</span>
+          </button>
         </nav>
 
-        {/* Mobile backdrop for sidebar drawer */}
-        {mobileMenuOpen && (
-          <div className="sidebar-backdrop" onClick={() => setMobileMenuOpen(false)} />
-        )}
+        {/* ── Instrument strip ─────────────────────────────────────────── */}
+        <section className="con-strip">
+          <InstrumentStrip summary={currentSummary} trends={trends} loading={loading} windowDays={windowDays} onOpen={(id) => { setCopilotOpen(false); setSection(id) }} />
+        </section>
 
-        {/* ── Left sidebar ──────────────────────────────────────────────── */}
-        <Sidebar
-          days={days}
-          onDaysChange={setDays}
-          activeCountry={activeCountry}
-          onCountryChange={(c) => { setActiveCountry(c); setMobileMenuOpen(false) }}
-          summary={currentSummary}
-          onOpenWellDB={() => { setWellDBOpen(true); setMobileMenuOpen(false) }}
-          mobileOpen={mobileMenuOpen}
-          onCloseMobile={() => setMobileMenuOpen(false)}
-        />
-
-        {/* ── Globe map ─────────────────────────────────────────────────── */}
-        <main className={`map-container mobile-view-section ${mobileTab === 'map' ? 'mobile-active' : ''}`}>
-          {error && (
-            <div className="map-overlay top-left" style={{ pointerEvents: 'auto', maxWidth: 320 }}>
-              <div style={{ color: 'var(--red)', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>⚠ Backend Offline</div>
-              <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{error}</div>
-            </div>
-          )}
-
-          {/* Global Emissions Pulse — floating above the map */}
-          <div className="map-pulse-wrap">
-            <EmissionsPulse />
-          </div>
-
-          {/* Plume Simulator Controls — floating top-left of map */}
-          <div className="map-plume-wrap">
-            <PlumeControls
-              visible={plumeVisible}
-              onToggle={() => setPlumeVisible(v => !v)}
-              opacity={plumeOpacity}
-              onOpacityChange={setPlumeOpacity}
-              wind={wind}
-              loading={windLoading}
-            />
-          </div>
-
-          <GlobalMap
-            ref={mapRef}
+        {/* ── Globe stage ──────────────────────────────────────────────── */}
+        <main className="con-stage">
+          <GlobeStage
+            mapRef={mapRef}
             flares={visibleFlares}
             knownWells={knownWells}
             onSelectSite={handleSelectSite}
             wind={wind}
             plumeVisible={plumeVisible}
             plumeOpacity={plumeOpacity}
+            onTogglePlume={() => setPlumeVisible(v => !v)}
+            focusLabel={focusLabel}
+            days={days}
+            loading={loading}
           />
-
-          {/* Orbital Time-Lapse Player — floating at bottom of map */}
-          {availableDates.length > 1 && (
-            <TimeLapsePlayer
-              dates={availableDates}
-              dateStats={dateStats}
-              selectedDate={selectedDate}
-              onSelectDate={setSelectedDate}
-              isPlaying={isPlaying}
-              onTogglePlay={() => setIsPlaying(p => !p)}
-            />
+          {error && (
+            <div className="stage-error">
+              <strong>Backend offline</strong>
+              <span>{error}</span>
+              <button onClick={fetchAll}>Retry</button>
+            </div>
           )}
         </main>
 
-        {/* ── Right panel (Emitters & Alerts) ────────────────────────────── */}
-        <aside className={`right-panel mobile-view-section ${mobileTab === 'emitters' ? 'mobile-active' : ''}`}>
-          <nav className="tab-nav">
-            <button
-              className={`tab-btn ${activeTab === 'leaderboard' ? 'active' : ''}`}
-              onClick={() => setActiveTab('leaderboard')}
-            >
-              Emitters
-            </button>
-            <button
-              className={`tab-btn ${activeTab === 'alerts' ? 'active' : ''}`}
-              onClick={() => setActiveTab('alerts')}
-            >
-              Alerts {currentAlerts.length > 0 && (
-                <span style={{
-                  marginLeft: 4, background: 'var(--red)', color: '#fff',
-                  borderRadius: 999, fontSize: 9, padding: '1px 5px', fontWeight: 700,
-                }}>
-                  {currentAlerts.length}
-                </span>
-              )}
-            </button>
-          </nav>
-
-          <div style={{ padding: '10px 16px 6px', borderBottom: '1px solid var(--border)' }}>
-            <div className="leaderboard-header" style={{ padding: 0, border: 'none' }}>
-              {activeTab === 'leaderboard' ? 'Top CO₂ Emitters' : 'ESG Anomaly Feed'}
-            </div>
+        {/* ── Orbital timeline ─────────────────────────────────────────── */}
+        <section className="con-timeline">
+          <div className="tl-label"><em>Orbital passes</em><span>{availableDates.length || '—'} days</span></div>
+          <div className="tl-host">
+            {availableDates.length > 1 ? (
+              <TimeLapsePlayer
+                dates={availableDates}
+                dateStats={dateStats}
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+                isPlaying={isPlaying}
+                onTogglePlay={() => setIsPlaying(p => !p)}
+              />
+            ) : (
+              <span className="tl-empty">{loading ? 'Acquiring passes…' : 'Single pass in window'}</span>
+            )}
           </div>
+        </section>
 
-          {activeTab === 'leaderboard' ? (
-            <div className="leaderboard">
-              <CompanyLeaderboard emitters={currentEmitters} loading={loading} />
+        {/* ── Dossier ──────────────────────────────────────────────────── */}
+        <aside className={`con-dossier ${section ? 'open' : ''}`} aria-hidden={!section}>
+          {meta && (
+            <div className="dossier-inner" key={section}>
+              <div className="dossier-head">
+                <div>
+                  <div className="dossier-eyebrow">{meta.sub}</div>
+                  <h2 className="dossier-title">{meta.title}</h2>
+                </div>
+                <button className="dossier-close" onClick={() => setSection(null)} aria-label="Close panel">✕</button>
+              </div>
+
+              <div className="dossier-body">
+                {section === 'intel' && (
+                  <>
+                    <div className="d-card">
+                      <div className="d-card-title">Emissions trend &amp; anomaly spikes</div>
+                      <div className="d-chart"><AnomalyIntelligenceChart trends={trends} loading={loading} /></div>
+                    </div>
+                    <div className="d-kpis">
+                      <KPICards summary={currentSummary} loading={loading} trends={trends} alerts={currentAlerts} flares={visibleFlares} windowDays={windowDays} />
+                    </div>
+                  </>
+                )}
+
+                {section === 'impact' && (
+                  <ImpactPanel
+                    summary={currentSummary}
+                    flares={visibleFlares}
+                    days={windowDays}
+                    activeCountry={activeCountry}
+                    onFocusCountry={setActiveCountry}
+                  />
+                )}
+
+                {section === 'emitters' && (
+                  <div className="leaderboard"><CompanyLeaderboard emitters={currentEmitters} loading={loading} /></div>
+                )}
+
+                {section === 'alerts' && <AlertFeed alerts={currentAlerts} loading={loading} />}
+
+                {section === 'history' && (
+                  <>
+                    <div className="d-card">
+                      <div className="d-card-title">Annual flaring volume · BCM</div>
+                      <div className="d-history"><HistoricalFlaringChart /></div>
+                    </div>
+                    <div className="d-card">
+                      <div className="d-card-title">Live rate vs World Bank baseline</div>
+                      <CompareBaseline2024 days={days} />
+                    </div>
+                  </>
+                )}
+
+                {section === 'controls' && (
+                  <>
+                    <div className="d-plume">
+                      <PlumeControls
+                        visible={plumeVisible}
+                        onToggle={() => setPlumeVisible(v => !v)}
+                        opacity={plumeOpacity}
+                        onOpacityChange={setPlumeOpacity}
+                        wind={wind}
+                        loading={windLoading}
+                      />
+                    </div>
+                    <Sidebar
+                      days={days}
+                      onDaysChange={setDays}
+                      activeCountry={activeCountry}
+                      onCountryChange={(c) => { setActiveCountry(c); if (isNarrow()) setSection(null) }}
+                      summary={currentSummary}
+                      onOpenWellDB={() => setWellDBOpen(true)}
+                      mobileOpen={false}
+                      onCloseMobile={() => setSection(null)}
+                    />
+                  </>
+                )}
+              </div>
+
+              <div className="dossier-foot">
+                Operators: Global Energy Monitor GOGET (CC BY 4.0). Emissions: NASA FIRMS VIIRS via Elvidge 2016 &amp; IPCC AR6. For research and ESG analytics.
+              </div>
             </div>
-          ) : (
-            <AlertFeed alerts={currentAlerts} loading={loading} />
           )}
         </aside>
 
-        {/* ── Bottom panel (KPIs & Trends) ──────────────────────────────── */}
-        <section className={`bottom-panel mobile-view-section ${mobileTab === 'analytics' ? 'mobile-active' : ''}`}>
-          <KPICards summary={currentSummary} loading={loading} trends={trends} alerts={currentAlerts} flares={visibleFlares} />
-
-          <div className="trend-panel">
-            <div style={{ 
-              padding: '4px 10px 8px', 
-              borderBottom: '1px solid var(--border)', 
-              marginBottom: 6,
-              fontSize: 10, fontWeight: 700, letterSpacing: '0.8px',
-              textTransform: 'uppercase', color: 'var(--text-muted)'
-            }}>
-              Emissions Trend & Anomaly Intel
-            </div>
-
-            <div style={{ flex: 1, position: 'relative' }}>
-              <AnomalyIntelligenceChart trends={trends} loading={loading} />
-            </div>
-          </div>
-        </section>
-
-        {/* ── World Bank Historical Flaring (2012-2025) ───────────────── */}
-        <section className={`bottom-panel-2 mobile-view-section ${mobileTab === 'trends' ? 'mobile-active' : ''}`}>
-          <div style={{
-            padding: '4px 0 8px',
-            borderBottom: '1px solid var(--border)',
-            marginBottom: 6,
-            fontSize: 10, fontWeight: 700, letterSpacing: '0.8px',
-            textTransform: 'uppercase', color: 'var(--text-muted)',
-            display: 'flex', alignItems: 'center', gap: 6,
-          }}>
-            <span>Historical Flaring</span>
-            <span style={{ color: 'var(--cyan)', fontSize: 9, fontWeight: 500, textTransform: 'none', letterSpacing: 0 }}>
-              2012 – 2025 • World Bank
-            </span>
-          </div>
-          <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
-            <HistoricalFlaringChart />
-          </div>
-        </section>
+        {/* ── Copilot docks over the dossier column ────────────────────── */}
+        {introState === 'gone' && (
+          <PetroCopilot
+            mapRef={mapRef}
+            summary={currentSummary}
+            days={days}
+            open={copilotOpen}
+            onOpenChange={setCopilotOpen}
+            hideToggle
+          />
+        )}
       </div>
 
-      {/* ── Facility Card (Digital Twin modal) ────────────────────────── */}
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        commands={commands}
+        flares={flares}
+        knownWells={knownWells}
+        onFlyTo={flyTo}
+        onFocusCountry={setActiveCountry}
+      />
+
       {selectedSite && (
-        <FacilityCard
-          site={selectedSite}
-          flares={flares}
-          onClose={() => setSelectedSite(null)}
-        />
+        <FacilityCard site={selectedSite} flares={flares} onClose={() => setSelectedSite(null)} />
       )}
 
-      {/* ── Well Database modal ───────────────────────────────────────── */}
       {wellDBOpen && (
         <div className="well-modal-backdrop" onClick={() => setWellDBOpen(false)}>
           <div className="well-modal" onClick={e => e.stopPropagation()}>
             <div className="well-modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--cyan)' }}>🗄 Well Database</span>
-                <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 500 }}>
-                  Real-world oil & gas assets from Excel
-                </span>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
+                <span className="modal-title">Asset registry</span>
+                <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>7,110 verified oil &amp; gas fields and offshore platforms</span>
               </div>
               <button className="well-modal-close" onClick={() => setWellDBOpen(false)}>✕</button>
             </div>
-            <WellDatabase
-              knownWells={knownWells}
-              flares={flares}
-              onFlyTo={handleFlyTo}
-            />
+            <WellDatabase knownWells={knownWells} flares={flares} onFlyTo={handleFlyTo} />
           </div>
         </div>
       )}
-
-      {/* ── PetroCopilot AI Command Center ────────────────────────────── */}
-      <PetroCopilot
-        mapRef={mapRef}
-        summary={currentSummary}
-        days={days}
-      />
-
-      {/* ── Disclaimer footer ─────────────────────────────────────────── */}
-      <div className="disclaimer-footer">
-        Infrastructure and operator data sourced from Global Energy Monitor (GEM GOGET, CC BY 4.0).
-        Emissions estimated from NASA FIRMS VIIRS satellite thermal anomaly data using the Elvidge 2016 model and IPCC AR6 factors.
-        Platform intended for research, awareness, and ESG analytics.
-      </div>
     </>
   )
 }

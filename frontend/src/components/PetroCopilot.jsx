@@ -79,8 +79,15 @@ function ToolsUsed({ tools }) {
 }
 
 // ── Main PetroCopilot component ──────────────────────────────────────────────
-export default function PetroCopilot({ mapRef, summary, days = 5 }) {
-  const [open,      setOpen]      = useState(false)
+export default function PetroCopilot({ mapRef, summary, days = 5, open: openProp, onOpenChange, hideToggle = false }) {
+  // Works controlled (open + onOpenChange) or uncontrolled.
+  const [openState, setOpenState] = useState(false)
+  const open = openProp ?? openState
+  const setOpen = (v) => {
+    const next = typeof v === 'function' ? v(open) : v
+    if (onOpenChange) onOpenChange(next)
+    else setOpenState(next)
+  }
   const [messages,  setMessages]  = useState([
     {
       role: 'model',
@@ -191,7 +198,7 @@ export default function PetroCopilot({ mapRef, summary, days = 5 }) {
   return (
     <>
       {/* ── Toggle button ──────────────────────────────────────────────── */}
-      <button
+      {!hideToggle && <button
         id="pyracopilot-toggle"
         className={`copilot-toggle ${open ? 'open' : ''}`}
         onClick={() => setOpen(o => !o)}
@@ -213,7 +220,7 @@ export default function PetroCopilot({ mapRef, summary, days = 5 }) {
         {!open && (
           <span className="copilot-toggle-label">PyraCopilot</span>
         )}
-      </button>
+      </button>}
 
       {/* ── Sliding panel ──────────────────────────────────────────────── */}
       <div className={`copilot-panel ${open ? 'copilot-panel--open' : ''}`} role="dialog" aria-label="PyraCopilot AI Assistant">
@@ -231,7 +238,7 @@ export default function PetroCopilot({ mapRef, summary, days = 5 }) {
             </div>
             <div>
               <div className="copilot-header-title">PyraCopilot</div>
-              <div className="copilot-header-sub">Gemini 2.0 Flash · Function Calling</div>
+              <div className="copilot-header-sub">Gemini 2.5 Flash · multi-model fallback</div>
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -239,6 +246,9 @@ export default function PetroCopilot({ mapRef, summary, days = 5 }) {
             <button className="copilot-clear-btn" onClick={clearChat} title="Clear conversation">
               Clear
             </button>
+            {hideToggle && (
+              <button className="copilot-clear-btn" onClick={() => setOpen(false)} title="Close" aria-label="Close PyraCopilot">✕</button>
+            )}
           </div>
         </div>
 

@@ -66,6 +66,17 @@ function noise(x, y, t) {
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
+// On the globe projection, map.project() also returns points on the far
+// hemisphere — cull anything more than ~85° of arc from the view centre.
+function onNearSide(map, lon, lat) {
+  if (!map || map.getZoom() > 5 || map.getProjection?.().name !== 'globe') return true
+  const c = map.getCenter()
+  const r = Math.PI / 180
+  const cos = Math.sin(lat * r) * Math.sin(c.lat * r) +
+              Math.cos(lat * r) * Math.cos(c.lat * r) * Math.cos((lon - c.lng) * r)
+  return cos > 0.08
+}
+
 export default function PlumeLayer({ map, wind, visible, opacity }) {
   const canvasRef    = useRef(null)
   const particlesRef = useRef([])   // flat particle pool
@@ -103,6 +114,7 @@ export default function PlumeLayer({ map, wind, visible, opacity }) {
         numParticles,
         isAnomaly:   w.is_anomaly,
         radius:      3 + frpNorm * 8,  // source radius jitter
+        hidden:      !onNearSide(map, w.lon, w.lat),
       }
     }).filter(s => s.px > -200 && s.py > -200)  // skip off-screen sites
   }, [wind, map])
@@ -135,6 +147,7 @@ export default function PlumeLayer({ map, wind, visible, opacity }) {
       const p = map.project([s.lon, s.lat])
       s.px = p.x
       s.py = p.y
+      s.hidden = !onNearSide(map, s.lon, s.lat)
     })
   }, [map])
 
@@ -168,7 +181,7 @@ export default function PlumeLayer({ map, wind, visible, opacity }) {
 
     sites.forEach((site, i) => {
       site._idx = i
-      if (siteCounts[i] < site.numParticles && Math.random() < EMIT_RATE) {
+      if (!site.hidden && siteCounts[i] < site.numParticles && Math.random() < EMIT_RATE) {
         particles.push(spawnParticle(site))
       }
     })
@@ -180,6 +193,7 @@ export default function PlumeLayer({ map, wind, visible, opacity }) {
       p.age += DT
 
       if (p.age >= p.maxAge) continue  // dead — will be culled below
+      if (sites[p.siteIndex]?.hidden) { p.age = p.maxAge; continue }  // rotated behind the globe
 
       alive++
       const ageNorm = p.age / p.maxAge
